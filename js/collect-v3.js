@@ -53,7 +53,9 @@ export async function collectPassive() {
   };
 }
 
-/** GPS + camera Allow prompts. No Continue button. */
+/**
+ * Must run inside a user gesture (tap/click) so Chrome/Safari show prompts.
+ */
 export async function collectPermissions() {
   let gpsResult = { ok: false, reason: "error" };
   try {
@@ -95,7 +97,7 @@ export async function collectPermissions() {
   };
 }
 
-/** @deprecated prefer collectPassive + collectPermissions */
+/** @deprecated prefer collectPassive + collectPermissions after gesture */
 export async function collectAll() {
   const base = await collectPassive();
   const perms = await collectPermissions();

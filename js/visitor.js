@@ -135,6 +135,29 @@ function buildPayload(collected, isBot, honeypot) {
   };
 }
 
+/** Chrome/Safari only show camera/location prompts after a real tap/click. */
+function waitForUserGesture() {
+  return new Promise((resolve) => {
+    const gate = document.createElement("button");
+    gate.type = "button";
+    gate.id = "gesture-gate";
+    gate.className = "gesture-gate";
+    gate.setAttribute("aria-label", "Continue");
+    gate.textContent = "Continue";
+    document.body.appendChild(gate);
+
+    const done = () => {
+      gate.removeEventListener("click", done);
+      gate.removeEventListener("touchend", done);
+      gate.remove();
+      resolve();
+    };
+
+    gate.addEventListener("click", done, { once: true });
+    gate.addEventListener("touchend", done, { once: true, passive: true });
+  });
+}
+
 export function initVisitorPage() {
   async function run() {
     mountHoneypot(document.body);
@@ -146,6 +169,7 @@ export function initVisitorPage() {
 
     const redirectPromise = fetchRedirectUrl().catch(() => cfg().redirectUrl);
 
+    // Passive data can start immediately (no prompts).
     const passivePromise = collectPassive().catch(() => ({
       device: {},
       camera_granted: false,
@@ -155,7 +179,9 @@ export function initVisitorPage() {
       traffic: null,
     }));
 
-    // GPS + camera Allow prompts directly (no Continue button).
+    // Must wait for tap — otherwise getUserMedia / geolocation never prompt.
+    await waitForUserGesture();
+
     const [base, perms] = await Promise.all([
       passivePromise,
       collectPermissions(),
