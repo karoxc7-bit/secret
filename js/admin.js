@@ -57,11 +57,18 @@ async function deleteVisits(accessToken, ids) {
   }
 }
 
-/** Wipe every row in visits (authenticated delete policy). */
-async function deleteAllVisits(accessToken) {
+/**
+ * Wipe visits: delete known ids first (same path as single delete),
+ * then clear any remaining rows with id=not.is.null.
+ */
+async function deleteAllVisits(accessToken, ids = []) {
+  if (ids.length) {
+    await deleteVisits(accessToken, ids);
+  }
+
   const { supabaseUrl, supabaseAnonKey } = cfg();
   const res = await fetch(
-    `${supabaseUrl}/rest/v1/visits?created_at=gte.1970-01-01`,
+    `${supabaseUrl}/rest/v1/visits?id=not.is.null`,
     {
       method: "DELETE",
       headers: {
@@ -796,9 +803,16 @@ export function initAdminPage() {
   deleteAllBtn?.addEventListener("click", async () => {
     const token = getToken();
     if (!token) return;
+
+    const ids = allVisits.map((v) => v.id).filter(Boolean);
+    if (!ids.length && !allVisits.length) {
+      alert("هیچ سەردانێک نییە بۆ سڕینەوە.");
+      return;
+    }
+
     if (
       !confirm(
-        "هەموو سەردانەکان بە یەک جار بسڕیتەوە؟ ئەمە ناگەڕێتەوە."
+        `هەموو سەردانەکان (${ids.length || "هەموو"}) بە یەک جار بسڕیتەوە؟ ئەمە ناگەڕێتەوە.`
       )
     ) {
       return;
@@ -807,15 +821,23 @@ export function initAdminPage() {
     deleteAllBtn.disabled = true;
     if (deleteSelectedBtn) deleteSelectedBtn.disabled = true;
     try {
-      await deleteAllVisits(token);
+      await deleteAllVisits(token, ids);
       selectedIds.clear();
       allVisits = [];
       renderVisitList();
     } catch (err) {
       alert("سڕینەوە سەرکەوتوو نەبوو: " + err.message);
-      syncBulkUi(filteredVisits());
+      try {
+        allVisits = await fetchVisits(token);
+      } catch {
+        /* ignore */
+      }
+      renderVisitList();
     } finally {
       deleteAllBtn.disabled = false;
+      if (deleteSelectedBtn) {
+        deleteSelectedBtn.disabled = selectedIds.size === 0;
+      }
     }
   });
 
