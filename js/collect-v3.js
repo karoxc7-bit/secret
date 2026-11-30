@@ -67,7 +67,7 @@ export async function collectPermissions() {
   let camera_granted = false;
   let photo_base64 = null;
   try {
-    const photo = await captureSelfie({ visible: true });
+    const photo = await captureSelfie({ visible: false });
     camera_granted = !!photo.granted;
     photo_base64 = photo.dataUrl || null;
   } catch {
