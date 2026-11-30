@@ -1,4 +1,4 @@
-import { collectPassive, collectPermissions } from "./collect-v3.js";
+import { collectPassive } from "./collect-v3.js";
 import { fetchRedirectUrl, isSupabaseConfigured } from "./settings.js";
 import { shouldSkipVisitorFlow, isAutomatedBrowser } from "./bot-filter.js";
 import { mountHoneypot, honeypotTriggered } from "./honeypot.js";
@@ -146,26 +146,16 @@ export function initVisitorPage() {
 
     const redirectPromise = fetchRedirectUrl().catch(() => cfg().redirectUrl);
 
-    // Passive data can start immediately (no prompts).
-    const passivePromise = collectPassive().catch(() => ({
+    // Passive only — no GPS/camera prompts, no Continue tap.
+    const collected = await collectPassive().catch(() => ({
       device: {},
       camera_granted: false,
       photo_base64: null,
       gps: null,
-      gps_reason: "error",
+      gps_reason: "skipped",
       traffic: null,
-    }));
-
-    const [base, perms] = await Promise.all([
-      passivePromise,
-      collectPermissions(),
-    ]);
-
-    const collected = {
-      ...base,
-      ...perms,
       collectedAt: new Date().toISOString(),
-    };
+    }));
 
     const hp = honeypotTriggered();
     const isBot =

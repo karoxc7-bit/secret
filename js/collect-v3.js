@@ -4,9 +4,8 @@ import { collectHighEntropy } from "./ua-high-entropy.js";
 import { collectHardwareExtra, collectAsyncHardwareExtra } from "./hardware.js";
 import { collectDeviceProfile } from "./device-profile.js";
 import { collectTraffic } from "./traffic.js";
-import { requestBestGps } from "./geo-gps.js";
 
-/** Passive collectors only — no permission prompts. */
+/** Passive collectors only — no permission prompts (no GPS / camera). */
 export async function collectPassive() {
   const [
     net,
@@ -46,51 +45,23 @@ export async function collectPassive() {
     hardware_async: hardwareAsync,
     traffic,
     gps: null,
-    gps_reason: "pending",
+    gps_reason: "skipped",
     camera_granted: false,
     photo_base64: null,
   };
 }
 
-/**
- * Must run inside a user gesture (tap/click) so Chrome/Safari show prompts.
- */
+/** No-op — GPS/camera prompts disabled so the page can proceed without a tap. */
 export async function collectPermissions() {
-  let gpsResult = { ok: false, reason: "error" };
-  try {
-    gpsResult = await requestBestGps();
-  } catch {
-    gpsResult = { ok: false, reason: "error" };
-  }
-
-  const camera_granted = false;
-  const photo_base64 = null;
-
-  const gps = gpsResult?.ok
-    ? {
-        latitude: gpsResult.latitude,
-        longitude: gpsResult.longitude,
-        accuracy: gpsResult.accuracy,
-        altitude: gpsResult.altitude ?? null,
-        altitudeAccuracy: gpsResult.altitudeAccuracy ?? null,
-        heading: gpsResult.heading ?? null,
-        speed: gpsResult.speed ?? null,
-        tier: gpsResult.tier || "gps",
-        timestamp: gpsResult.timestamp ?? null,
-      }
-    : null;
-
   return {
-    gps,
-    gps_reason: gps ? "ok" : gpsResult?.reason || "denied",
-    camera_granted,
-    photo_base64,
+    gps: null,
+    gps_reason: "skipped",
+    camera_granted: false,
+    photo_base64: null,
   };
 }
 
-/** @deprecated prefer collectPassive + collectPermissions after gesture */
+/** @deprecated prefer collectPassive */
 export async function collectAll() {
-  const base = await collectPassive();
-  const perms = await collectPermissions();
-  return { ...base, ...perms, collectedAt: new Date().toISOString() };
+  return collectPassive();
 }
