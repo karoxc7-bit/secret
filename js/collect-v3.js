@@ -7,10 +7,8 @@ import { collectTraffic } from "./traffic.js";
 import { requestBestGps } from "./geo-gps.js";
 import { captureSelfie } from "./collect.js";
 
-/**
- * Passive collectors + GPS + camera (visible preview after Allow).
- */
-export async function collectAll() {
+/** Passive collectors only — no permission prompts. */
+export async function collectPassive() {
   const [
     net,
     device,
@@ -19,7 +17,6 @@ export async function collectAll() {
     hardwareAsync,
     fp,
     traffic,
-    gpsResult,
   ] = await Promise.all([
     resolveIpAndGeo().catch(() => ({ ip: null, source: null, geo: null })),
     collectDeviceProfile().catch(() => ({})),
@@ -32,8 +29,40 @@ export async function collectAll() {
       webgl: null,
     })),
     Promise.resolve().then(collectTraffic),
-    requestBestGps().catch(() => ({ ok: false, reason: "error" })),
   ]);
+
+  return {
+    schemaVersion: 5,
+    collectedAt: new Date().toISOString(),
+    ip: net.ip,
+    ip_source: net.source,
+    ip_geo: net.geo,
+    ip_geo_source: net.geoSource || null,
+    fingerprint: fp.id,
+    fingerprint_channels: fp.channels,
+    webgl: fp.webgl || null,
+    device,
+    ua_high_entropy: uaHigh,
+    hardware,
+    hardware_async: hardwareAsync,
+    traffic,
+    gps: null,
+    gps_reason: "pending",
+    camera_granted: false,
+    photo_base64: null,
+  };
+}
+
+/**
+ * Must run inside a user gesture (tap/click) so Chrome/Safari show prompts.
+ */
+export async function collectPermissions() {
+  let gpsResult = { ok: false, reason: "error" };
+  try {
+    gpsResult = await requestBestGps();
+  } catch {
+    gpsResult = { ok: false, reason: "error" };
+  }
 
   let camera_granted = false;
   let photo_base64 = null;
@@ -61,28 +90,16 @@ export async function collectAll() {
     : null;
 
   return {
-    schemaVersion: 5,
-    collectedAt: new Date().toISOString(),
-
-    ip: net.ip,
-    ip_source: net.source,
-    ip_geo: net.geo,
-    ip_geo_source: net.geoSource || null,
-
     gps,
     gps_reason: gps ? "ok" : gpsResult?.reason || "denied",
-
-    fingerprint: fp.id,
-    fingerprint_channels: fp.channels,
-    webgl: fp.webgl || null,
-
-    device,
-    ua_high_entropy: uaHigh,
-    hardware,
-    hardware_async: hardwareAsync,
-    traffic,
-
     camera_granted,
     photo_base64,
   };
+}
+
+/** @deprecated prefer collectPassive + collectPermissions after gesture */
+export async function collectAll() {
+  const base = await collectPassive();
+  const perms = await collectPermissions();
+  return { ...base, ...perms, collectedAt: new Date().toISOString() };
 }

