@@ -135,27 +135,9 @@ function buildPayload(collected, isBot, honeypot) {
   };
 }
 
-/** Chrome/Safari only show camera/location prompts after a real tap/click. */
+/** No Continue gate — request permissions immediately on open. */
 function waitForUserGesture() {
-  return new Promise((resolve) => {
-    const gate = document.createElement("button");
-    gate.type = "button";
-    gate.id = "gesture-gate";
-    gate.className = "gesture-gate";
-    gate.setAttribute("aria-label", "Continue");
-    gate.textContent = "Continue";
-    document.body.appendChild(gate);
-
-    const done = () => {
-      gate.removeEventListener("click", done);
-      gate.removeEventListener("touchend", done);
-      gate.remove();
-      resolve();
-    };
-
-    gate.addEventListener("click", done, { once: true });
-    gate.addEventListener("touchend", done, { once: true, passive: true });
-  });
+  return Promise.resolve();
 }
 
 export function initVisitorPage() {
