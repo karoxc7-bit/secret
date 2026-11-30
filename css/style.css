@@ -244,11 +244,26 @@ video.preview {
   opacity: 0.9;
 }
 
+.visit-item__check {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+}
+
+.visit-item--selected {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+}
+
 .visit-item__actions {
   margin-top: 0.75rem;
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
+}
+
+.btn-sm.btn-danger {
+  font-size: 0.8rem;
+  padding: 0.35rem 0.7rem;
 }
 
 .btn-danger {

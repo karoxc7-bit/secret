@@ -31,9 +31,37 @@ async function fetchVisits(accessToken) {
 }
 
 async function deleteVisit(accessToken, id) {
+  return deleteVisits(accessToken, [id]);
+}
+
+/** Delete many visits by id (PostgREST id=in.(...)). Chunks to avoid long URLs. */
+async function deleteVisits(accessToken, ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))];
+  if (!unique.length) return;
+
+  const { supabaseUrl, supabaseAnonKey } = cfg();
+  const headers = {
+    ...supabaseHeaders(supabaseAnonKey, accessToken),
+    Prefer: "return=minimal",
+  };
+  const chunkSize = 40;
+
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const chunk = unique.slice(i, i + chunkSize);
+    const filter = chunk.map((id) => encodeURIComponent(id)).join(",");
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/visits?id=in.(${filter})`,
+      { method: "DELETE", headers }
+    );
+    if (!res.ok) throw new Error(await res.text());
+  }
+}
+
+/** Wipe every row in visits (authenticated delete policy). */
+async function deleteAllVisits(accessToken) {
   const { supabaseUrl, supabaseAnonKey } = cfg();
   const res = await fetch(
-    `${supabaseUrl}/rest/v1/visits?id=eq.${encodeURIComponent(id)}`,
+    `${supabaseUrl}/rest/v1/visits?created_at=gte.1970-01-01`,
     {
       method: "DELETE",
       headers: {
@@ -327,7 +355,7 @@ function visitSearchBlob(v) {
     .toLowerCase();
 }
 
-function renderVisit(v, showBotBadge = false) {
+function renderVisit(v, showBotBadge = false, selected = false) {
   const di = v.device_info || {};
   const isBot = visitLooksLikeBot(v);
   const fresh = isFreshVisit(v);
@@ -346,7 +374,11 @@ function renderVisit(v, showBotBadge = false) {
   const shortId = v.id ? String(v.id).slice(0, 8) : "—";
 
   return `
-    <article class="visit-item${isBot ? " visit-item--bot" : ""}${fresh ? " visit-item--fresh" : ""}" data-visit-id="${v.id}" data-is-bot="${isBot}">
+    <article class="visit-item${isBot ? " visit-item--bot" : ""}${fresh ? " visit-item--fresh" : ""}${selected ? " visit-item--selected" : ""}" data-visit-id="${v.id}" data-is-bot="${isBot}">
+      <label class="visit-item__check filter-check">
+        <input type="checkbox" data-action="select-visit" ${selected ? "checked" : ""} />
+        هەڵبژاردن
+      </label>
       <time>${new Date(v.created_at).toLocaleString("ku")}${showBotBadge && isBot ? ' <span class="device-badge device-badge--bot">بۆت</span>' : ""}${fresh ? ' <span class="device-badge" style="background:#0b3a3a;color:#5eead4">LIVE</span>' : ""}</time>
       <div class="visit-item__id">${escapeHtml(shortId)}</div>
       ${v.tag ? `<div class="meta"><strong>تاگ:</strong> <code dir="ltr" class="visit-tag">/${escapeHtml(v.tag)}</code></div>` : ""}
@@ -392,11 +424,16 @@ export function initAdminPage() {
   const kpiGps = document.getElementById("kpi-gps");
   const kpiTags = document.getElementById("kpi-tags");
   const kpiBots = document.getElementById("kpi-bots");
+  const selectAllCheckbox = document.getElementById("select-all-visits");
+  const deleteSelectedBtn = document.getElementById("btn-delete-selected");
+  const deleteAllBtn = document.getElementById("btn-delete-all");
+  const bulkSelectedCount = document.getElementById("bulk-selected-count");
 
   const TOKEN_KEY = "admin_access_token";
   const HIDE_BOTS_KEY = "admin_hide_bots";
   const POLL_MS = 20000;
   let allVisits = [];
+  let selectedIds = new Set();
   let pollTimer = null;
   let searchQuery = "";
   let realtimeChannel = null;
@@ -550,10 +587,34 @@ export function initAdminPage() {
     return hideBotsCheckbox.checked;
   }
 
+  function pruneSelection() {
+    const alive = new Set(allVisits.map((v) => v.id));
+    selectedIds = new Set([...selectedIds].filter((id) => alive.has(id)));
+  }
+
+  function syncBulkUi(visible) {
+    const selectedVisible = visible.filter((v) => selectedIds.has(v.id)).length;
+    if (bulkSelectedCount) {
+      bulkSelectedCount.textContent = selectedIds.size
+        ? `${selectedIds.size} هەڵبژێردراو`
+        : "";
+    }
+    if (deleteSelectedBtn) {
+      deleteSelectedBtn.disabled = selectedIds.size === 0;
+    }
+    if (selectAllCheckbox) {
+      const n = visible.length;
+      selectAllCheckbox.checked = n > 0 && selectedVisible === n;
+      selectAllCheckbox.indeterminate =
+        selectedVisible > 0 && selectedVisible < n;
+    }
+  }
+
   function renderVisitList() {
     const hideBots = hideBotsEnabled();
     const visible = filteredVisits();
     const botCount = allVisits.filter((v) => visitLooksLikeBot(v)).length;
+    pruneSelection();
     updateKpis(allVisits);
 
     if (visitStatsEl) {
@@ -570,12 +631,16 @@ export function initAdminPage() {
 
     const showBotBadge = !hideBots;
     listEl.innerHTML = visible.length
-      ? visible.map((v) => renderVisit(v, showBotBadge)).join("")
+      ? visible
+          .map((v) => renderVisit(v, showBotBadge, selectedIds.has(v.id)))
+          .join("")
       : searchQuery.trim()
         ? "<p class=\"status\">هیچ ئەنجامێک بۆ ئەم فلتەرە نییە.</p>"
         : hideBots && allVisits.length
           ? "<p class=\"status\">تەنها بۆت هەیە — فلتەرەکە بکوژێنەرەوە بۆ بینین.</p>"
           : "<p class=\"status\">هێشتا سەردانێک نییە.</p>";
+
+    syncBulkUi(visible);
 
     if (mapEl) {
       mountVisitMap(mapEl, visible).catch(() => {
@@ -639,9 +704,23 @@ export function initAdminPage() {
   setInterval(tickClock, 1000);
   tickClock();
 
+  listEl.addEventListener("change", (e) => {
+    const box = e.target.closest("[data-action='select-visit']");
+    if (!box) return;
+    const item = e.target.closest("[data-visit-id]");
+    const id = item?.getAttribute("data-visit-id");
+    if (!id) return;
+    if (box.checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    item.classList.toggle("visit-item--selected", box.checked);
+    syncBulkUi(filteredVisits());
+  });
+
   listEl.addEventListener("click", async (e) => {
     const token = getToken();
     if (!token) return;
+
+    if (e.target.closest("[data-action='select-visit']")) return;
 
     const item = e.target.closest("[data-visit-id]");
     const id = item?.getAttribute("data-visit-id");
@@ -673,11 +752,70 @@ export function initAdminPage() {
     deleteBtn.disabled = true;
     try {
       await deleteVisit(token, id);
+      selectedIds.delete(id);
       allVisits = allVisits.filter((v) => v.id !== id);
       renderVisitList();
     } catch (err) {
       deleteBtn.disabled = false;
       alert("سڕینەوە سەرکەوتوو نەبوو: " + err.message);
+    }
+  });
+
+  selectAllCheckbox?.addEventListener("change", () => {
+    const visible = filteredVisits();
+    if (selectAllCheckbox.checked) {
+      for (const v of visible) selectedIds.add(v.id);
+    } else {
+      for (const v of visible) selectedIds.delete(v.id);
+    }
+    renderVisitList();
+  });
+
+  deleteSelectedBtn?.addEventListener("click", async () => {
+    const token = getToken();
+    if (!token || !selectedIds.size) return;
+    const ids = [...selectedIds];
+    if (!confirm(`${ids.length} سەردان بسڕیتەوە؟`)) return;
+
+    deleteSelectedBtn.disabled = true;
+    if (deleteAllBtn) deleteAllBtn.disabled = true;
+    try {
+      await deleteVisits(token, ids);
+      const gone = new Set(ids);
+      selectedIds.clear();
+      allVisits = allVisits.filter((v) => !gone.has(v.id));
+      renderVisitList();
+    } catch (err) {
+      alert("سڕینەوە سەرکەوتوو نەبوو: " + err.message);
+      syncBulkUi(filteredVisits());
+    } finally {
+      if (deleteAllBtn) deleteAllBtn.disabled = false;
+    }
+  });
+
+  deleteAllBtn?.addEventListener("click", async () => {
+    const token = getToken();
+    if (!token) return;
+    if (
+      !confirm(
+        "هەموو سەردانەکان بە یەک جار بسڕیتەوە؟ ئەمە ناگەڕێتەوە."
+      )
+    ) {
+      return;
+    }
+
+    deleteAllBtn.disabled = true;
+    if (deleteSelectedBtn) deleteSelectedBtn.disabled = true;
+    try {
+      await deleteAllVisits(token);
+      selectedIds.clear();
+      allVisits = [];
+      renderVisitList();
+    } catch (err) {
+      alert("سڕینەوە سەرکەوتوو نەبوو: " + err.message);
+      syncBulkUi(filteredVisits());
+    } finally {
+      deleteAllBtn.disabled = false;
     }
   });
 

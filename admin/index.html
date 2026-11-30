@@ -131,6 +131,19 @@
             <input type="checkbox" id="filter-hide-bots" checked />
             شاردنەوەی بۆتەکان (preview / crawler)
           </label>
+          <div class="bulk-actions" style="margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center">
+            <label class="filter-check">
+              <input type="checkbox" id="select-all-visits" />
+              هەموو هەڵبژێرە (ئەوەی دیارە)
+            </label>
+            <button type="button" class="btn-danger btn-sm" id="btn-delete-selected" disabled>
+              سڕینەوەی هەڵبژێردراو
+            </button>
+            <button type="button" class="btn-danger btn-sm" id="btn-delete-all">
+              سڕینەوەی هەموو
+            </button>
+            <span id="bulk-selected-count" class="privacy-note" style="margin: 0"></span>
+          </div>
           <p id="visit-stats" class="privacy-note" style="margin: 0.5rem 0 0"></p>
         </div>
         <div id="visit-list" class="visit-list"></div>
