@@ -356,6 +356,47 @@ video.preview {
   margin-right: 0.35rem;
 }
 
+.device-badge--human {
+  background: #14352c;
+  color: #6ee7b7;
+  margin-right: 0.35rem;
+}
+
+.visit-kind-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.visit-kind-tab {
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.visit-kind-tab.is-active {
+  border-color: #34d399;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.visit-kind-tab[data-visit-kind="bots"].is-active {
+  border-color: #f87171;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.visit-kind-tab[data-visit-kind="all"].is-active {
+  border-color: #c5d4eb;
+  color: #c5d4eb;
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .visit-item--bot {
   opacity: 0.85;
   border-color: #5c3d48;

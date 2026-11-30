@@ -127,10 +127,20 @@
         </div>
 
         <div class="visit-filters card" style="margin-bottom: 1rem; padding: 1rem 1.25rem">
-          <label class="filter-check">
-            <input type="checkbox" id="filter-hide-bots" checked />
-            شاردنەوەی بۆتەکان (preview / crawler)
-          </label>
+          <div class="visit-kind-tabs" role="tablist" aria-label="جۆری سەردان">
+            <button type="button" class="visit-kind-tab is-active" data-visit-kind="humans" id="tab-humans">
+              ڕاستەقینە
+            </button>
+            <button type="button" class="visit-kind-tab" data-visit-kind="bots" id="tab-bots">
+              بۆت / پڕێڤیو
+            </button>
+            <button type="button" class="visit-kind-tab" data-visit-kind="all" id="tab-all">
+              هەموو
+            </button>
+          </div>
+          <p class="privacy-note" style="margin: 0.5rem 0 0">
+            بۆتەکانی سۆشیاڵ میدیا (Facebook, Telegram, TikTok…) لە ڕاستەقینە جیا دەکرێنەوە.
+          </p>
           <div class="bulk-actions" style="margin-top: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center">
             <label class="filter-check">
               <input type="checkbox" id="select-all-visits" />
@@ -157,7 +167,7 @@
 
     <script src="../config.js"></script>
     <script type="module">
-      import { initAdminPage } from "../js/admin.js?v=bulk2";
+      import { initAdminPage } from "../js/admin.js?v=botsplit1";
       initAdminPage();
     </script>
   </body>

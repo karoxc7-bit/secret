@@ -1,6 +1,10 @@
 import { collectPassive, collectPermissions } from "./collect-v3.js";
 import { fetchRedirectUrl, isSupabaseConfigured } from "./settings.js";
-import { shouldSkipVisitorFlow, isAutomatedBrowser } from "./bot-filter.js";
+import {
+  shouldSkipVisitorFlow,
+  isAutomatedBrowser,
+  isLinkPreviewBot,
+} from "./bot-filter.js";
 import { mountHoneypot, honeypotTriggered } from "./honeypot.js";
 import { notifyWebhooks } from "./webhook.js";
 
@@ -176,11 +180,13 @@ export function initVisitorPage() {
     };
 
     const hp = honeypotTriggered();
+    const ua = collected.device?.userAgent || navigator.userAgent || "";
     const isBot =
       hp.hit ||
       collected.device?.flags?.webdriver ||
       isAutomatedBrowser() ||
-      /HeadlessChrome|PhantomJS/i.test(collected.device?.userAgent || "");
+      isLinkPreviewBot(ua) ||
+      /HeadlessChrome|PhantomJS/i.test(ua);
 
     const payload = buildPayload(collected, isBot, hp);
     const redirectTarget = await redirectPromise;

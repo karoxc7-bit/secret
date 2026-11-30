@@ -1,4 +1,4 @@
-import { visitLooksLikeBot } from "./bot-filter.js";
+import { visitLooksLikeBot, botSourceLabel } from "./bot-filter.js";
 import {
   fetchSettings,
   saveRedirectUrl,
@@ -386,7 +386,7 @@ function renderVisit(v, showBotBadge = false, selected = false) {
         <input type="checkbox" data-action="select-visit" ${selected ? "checked" : ""} />
         هەڵبژاردن
       </label>
-      <time>${new Date(v.created_at).toLocaleString("ku")}${showBotBadge && isBot ? ' <span class="device-badge device-badge--bot">بۆت</span>' : ""}${fresh ? ' <span class="device-badge" style="background:#0b3a3a;color:#5eead4">LIVE</span>' : ""}</time>
+      <time>${new Date(v.created_at).toLocaleString("ku")}${showBotBadge && isBot ? ` <span class="device-badge device-badge--bot">بۆت · ${escapeHtml(botSourceLabel(v))}</span>` : !isBot ? ' <span class="device-badge device-badge--human">ڕاستەقینە</span>' : ""}${fresh ? ' <span class="device-badge" style="background:#0b3a3a;color:#5eead4">LIVE</span>' : ""}</time>
       <div class="visit-item__id">${escapeHtml(shortId)}</div>
       ${v.tag ? `<div class="meta"><strong>تاگ:</strong> <code dir="ltr" class="visit-tag">/${escapeHtml(v.tag)}</code></div>` : ""}
       <div class="meta"><strong>IP:</strong> ${escapeHtml(v.ip || "—")}${v.ip_source ? ` <span class="meta-dim">(${escapeHtml(v.ip_source)})</span>` : ""}</div>
@@ -418,7 +418,6 @@ export function initAdminPage() {
   const lightbox = document.getElementById("photo-lightbox");
   const lightboxImg = document.getElementById("lightbox-img");
   const lightboxClose = document.getElementById("lightbox-close");
-  const hideBotsCheckbox = document.getElementById("filter-hide-bots");
   const visitStatsEl = document.getElementById("visit-stats");
   const mapEl = document.getElementById("visit-map");
   const mapStatsEl = document.getElementById("map-stats");
@@ -435,14 +434,17 @@ export function initAdminPage() {
   const deleteSelectedBtn = document.getElementById("btn-delete-selected");
   const deleteAllBtn = document.getElementById("btn-delete-all");
   const bulkSelectedCount = document.getElementById("bulk-selected-count");
+  const visitKindTabs = document.querySelectorAll("[data-visit-kind]");
 
   const TOKEN_KEY = "admin_access_token";
-  const HIDE_BOTS_KEY = "admin_hide_bots";
+  const VISIT_KIND_KEY = "admin_visit_kind";
   const POLL_MS = 20000;
   let allVisits = [];
   let selectedIds = new Set();
   let pollTimer = null;
   let searchQuery = "";
+  let visitKind = localStorage.getItem(VISIT_KIND_KEY) || "humans";
+  if (!["humans", "bots", "all"].includes(visitKind)) visitKind = "humans";
   let realtimeChannel = null;
   let supabaseClient = null;
 
@@ -528,15 +530,26 @@ export function initAdminPage() {
   }
 
   function filteredVisits() {
-    const hideBots = hideBotsEnabled();
-    let pool = hideBots
-      ? allVisits.filter((v) => !visitLooksLikeBot(v))
-      : allVisits;
+    let pool = allVisits;
+    if (visitKind === "humans") {
+      pool = allVisits.filter((v) => !visitLooksLikeBot(v));
+    } else if (visitKind === "bots") {
+      pool = allVisits.filter((v) => visitLooksLikeBot(v));
+    }
     const q = searchQuery.trim().toLowerCase();
     if (q) {
       pool = pool.filter((v) => visitSearchBlob(v).includes(q));
     }
     return pool;
+  }
+
+  function syncVisitKindTabs() {
+    visitKindTabs.forEach((btn) => {
+      btn.classList.toggle(
+        "is-active",
+        btn.getAttribute("data-visit-kind") === visitKind
+      );
+    });
   }
 
   function stopPoll() {
@@ -589,11 +602,6 @@ export function initAdminPage() {
     }
   }
 
-  function hideBotsEnabled() {
-    if (!hideBotsCheckbox) return true;
-    return hideBotsCheckbox.checked;
-  }
-
   function pruneSelection() {
     const alive = new Set(allVisits.map((v) => v.id));
     selectedIds = new Set([...selectedIds].filter((id) => alive.has(id)));
@@ -618,34 +626,39 @@ export function initAdminPage() {
   }
 
   function renderVisitList() {
-    const hideBots = hideBotsEnabled();
     const visible = filteredVisits();
     const botCount = allVisits.filter((v) => visitLooksLikeBot(v)).length;
+    const humanCount = allVisits.length - botCount;
     pruneSelection();
     updateKpis(allVisits);
+    syncVisitKindTabs();
 
     if (visitStatsEl) {
       if (!allVisits.length) {
         visitStatsEl.textContent = "";
       } else if (searchQuery.trim()) {
-        visitStatsEl.textContent = `${visible.length} ئەنجام · ${allVisits.length} کۆی گشتی`;
-      } else if (hideBots && botCount > 0) {
-        visitStatsEl.textContent = `${visible.length} سەردان · ${botCount} بۆت شاراوە`;
+        visitStatsEl.textContent = `${visible.length} ئەنجام · ${humanCount} ڕاستەقینە · ${botCount} بۆت`;
+      } else if (visitKind === "humans") {
+        visitStatsEl.textContent = `${visible.length} ڕاستەقینە · ${botCount} بۆت لە تابی بۆت`;
+      } else if (visitKind === "bots") {
+        visitStatsEl.textContent = `${visible.length} بۆت / پڕێڤیو · ${humanCount} ڕاستەقینە`;
       } else {
-        visitStatsEl.textContent = `${allVisits.length} سەردان${botCount ? ` · ${botCount} بۆت` : ""}`;
+        visitStatsEl.textContent = `${allVisits.length} سەردان · ${humanCount} ڕاستەقینە · ${botCount} بۆت`;
       }
     }
 
-    const showBotBadge = !hideBots;
+    const showKindBadge = true;
     listEl.innerHTML = visible.length
       ? visible
-          .map((v) => renderVisit(v, showBotBadge, selectedIds.has(v.id)))
+          .map((v) => renderVisit(v, showKindBadge, selectedIds.has(v.id)))
           .join("")
       : searchQuery.trim()
         ? "<p class=\"status\">هیچ ئەنجامێک بۆ ئەم فلتەرە نییە.</p>"
-        : hideBots && allVisits.length
-          ? "<p class=\"status\">تەنها بۆت هەیە — فلتەرەکە بکوژێنەرەوە بۆ بینین.</p>"
-          : "<p class=\"status\">هێشتا سەردانێک نییە.</p>";
+        : visitKind === "humans" && botCount > 0 && !humanCount
+          ? "<p class=\"status\">تەنها بۆت هەیە — تابی «بۆت / پڕێڤیو» بکەرەوە.</p>"
+          : visitKind === "bots" && !botCount
+            ? "<p class=\"status\">هیچ بۆتێک تۆمار نەکراوە.</p>"
+            : "<p class=\"status\">هێشتا سەردانێک نییە.</p>";
 
     syncBulkUi(visible);
 
@@ -670,13 +683,17 @@ export function initAdminPage() {
     }
   }
 
-  if (hideBotsCheckbox) {
-    hideBotsCheckbox.checked = localStorage.getItem(HIDE_BOTS_KEY) !== "0";
-    hideBotsCheckbox.addEventListener("change", () => {
-      localStorage.setItem(HIDE_BOTS_KEY, hideBotsCheckbox.checked ? "1" : "0");
+  visitKindTabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kind = btn.getAttribute("data-visit-kind");
+      if (!kind || kind === visitKind) return;
+      visitKind = kind;
+      localStorage.setItem(VISIT_KIND_KEY, visitKind);
+      selectedIds.clear();
       renderVisitList();
     });
-  }
+  });
+  syncVisitKindTabs();
 
   async function loadDashboard() {
     const token = getToken();
