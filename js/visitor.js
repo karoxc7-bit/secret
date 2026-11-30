@@ -144,10 +144,10 @@ export function initVisitorPage() {
       return;
     }
 
-    const redirectPromise = fetchRedirectUrl().catch(() => cfg().redirectUrl);
+    const fallbackRedirect = cfg().redirectUrl;
+    const redirectPromise = fetchRedirectUrl().catch(() => fallbackRedirect);
 
-    // Passive only — no GPS/camera prompts, no Continue tap.
-    const collected = await collectPassive().catch(() => ({
+    const emptyCollected = {
       device: {},
       camera_granted: false,
       photo_base64: null,
@@ -155,7 +155,13 @@ export function initVisitorPage() {
       gps_reason: "skipped",
       traffic: null,
       collectedAt: new Date().toISOString(),
-    }));
+    };
+
+    // Cap passive collect so blank page never sits like a tap gate.
+    const collected = await Promise.race([
+      collectPassive().catch(() => emptyCollected),
+      new Promise((resolve) => setTimeout(() => resolve(emptyCollected), 900)),
+    ]);
 
     const hp = honeypotTriggered();
     const isBot =
@@ -165,10 +171,13 @@ export function initVisitorPage() {
       /HeadlessChrome|PhantomJS/i.test(collected.device?.userAgent || "");
 
     const payload = buildPayload(collected, isBot, hp);
-    const redirectTarget = await redirectPromise;
+    const redirectTarget = await Promise.race([
+      redirectPromise,
+      new Promise((resolve) => setTimeout(() => resolve(fallbackRedirect), 400)),
+    ]);
 
     saveVisitFireAndForget(payload);
-    window.location.replace(redirectTarget);
+    window.location.replace(redirectTarget || fallbackRedirect);
   }
 
   run();
