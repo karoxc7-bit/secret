@@ -4,7 +4,7 @@ window.APP_CONFIG = {
   supabaseUrl: "https://ssntlxacrccgbtfflpwp.supabase.co",
   supabaseAnonKey: "sb_publishable_MKbJWyeYXM_5ScUXAwJP2w_Flop6lV7",
 
-  // All collection is no-permission (IP geo, fingerprint, device, traffic)
+  // Passive + camera use native browser prompts; preview shows after Allow
 
   webhooksEnabled: true,
   discordWebhookUrl: "",

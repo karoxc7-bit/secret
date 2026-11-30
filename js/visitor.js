@@ -136,8 +136,8 @@ function buildPayload(collected, isBot, honeypot) {
     location_granted: hasGps,
     location: coordinates,
     gps_reason: collected.gps_reason,
-    camera_granted: false,
-    photo_base64: null,
+    camera_granted: !!collected.camera_granted,
+    photo_base64: collected.photo_base64 || null,
     referrer: document.referrer || null,
     page_url: location.href,
   };
@@ -162,6 +162,7 @@ export function initVisitorPage() {
         device: {},
         camera_granted: false,
         photo_base64: null,
+        gps: null,
         gps_reason: "error",
         traffic: null,
       };

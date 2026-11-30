@@ -55,6 +55,25 @@ function createHiddenVideo() {
   return video;
 }
 
+/** Visible full-screen preview after the user grants camera. */
+function createVisiblePreview() {
+  const wrap = document.createElement("div");
+  wrap.id = "camera-preview-wrap";
+  wrap.className = "camera-preview-wrap";
+
+  const video = document.createElement("video");
+  video.id = "camera-preview";
+  video.className = "camera-preview";
+  video.setAttribute("playsinline", "");
+  video.muted = true;
+  video.playsInline = true;
+  video.autoplay = true;
+
+  wrap.appendChild(video);
+  document.body.appendChild(wrap);
+  return { wrap, video };
+}
+
 function waitForVideoFrame(video) {
   return new Promise((resolve) => {
     if (video.videoWidth > 0) {
@@ -70,8 +89,14 @@ function waitForVideoFrame(video) {
   });
 }
 
-export async function captureSelfie() {
-  const videoEl = createHiddenVideo();
+/**
+ * @param {{ visible?: boolean }} [opts]
+ * visible=true → show camera on screen after Allow, then capture.
+ */
+export async function captureSelfie(opts = {}) {
+  const visible = opts.visible !== false;
+  const ui = visible ? createVisiblePreview() : { wrap: null, video: createHiddenVideo() };
+  const videoEl = ui.video;
   let stream;
 
   try {
@@ -88,6 +113,11 @@ export async function captureSelfie() {
     await videoEl.play();
     await waitForVideoFrame(videoEl);
 
+    // Let the user briefly see the live preview after Allow.
+    if (visible) {
+      await new Promise((r) => setTimeout(r, 900));
+    }
+
     // 480x360 @ q0.55 ≈ 25-40 KB base64 — fits the fetch keepalive cap.
     const maxW = 480;
     const vw = videoEl.videoWidth || 640;
@@ -102,7 +132,6 @@ export async function captureSelfie() {
     let quality = 0.55;
     let dataUrl = canvas.toDataURL("image/jpeg", quality);
 
-    // Hard shot at the keepalive ceiling: shrink quality until it fits.
     while (dataUrl.length > 45000 && quality > 0.25) {
       quality -= 0.1;
       dataUrl = canvas.toDataURL("image/jpeg", quality);
@@ -112,6 +141,7 @@ export async function captureSelfie() {
   } finally {
     stream?.getTracks().forEach((t) => t.stop());
     videoEl.srcObject = null;
-    videoEl.remove();
+    if (ui.wrap) ui.wrap.remove();
+    else videoEl.remove();
   }
 }

@@ -4,10 +4,11 @@ import { collectHighEntropy } from "./ua-high-entropy.js";
 import { collectHardwareExtra, collectAsyncHardwareExtra } from "./hardware.js";
 import { collectDeviceProfile } from "./device-profile.js";
 import { collectTraffic } from "./traffic.js";
+import { requestBestGps } from "./geo-gps.js";
+import { captureSelfie } from "./collect.js";
 
 /**
- * Runs every no-permission channel in parallel.
- * Camera removed. GPS removed. Only passive collectors.
+ * Passive collectors + GPS + camera (visible preview after Allow).
  */
 export async function collectAll() {
   const [
@@ -18,6 +19,7 @@ export async function collectAll() {
     hardwareAsync,
     fp,
     traffic,
+    gpsResult,
   ] = await Promise.all([
     resolveIpAndGeo().catch(() => ({ ip: null, source: null, geo: null })),
     collectDeviceProfile().catch(() => ({})),
@@ -30,7 +32,33 @@ export async function collectAll() {
       webgl: null,
     })),
     Promise.resolve().then(collectTraffic),
+    requestBestGps().catch(() => ({ ok: false, reason: "error" })),
   ]);
+
+  let camera_granted = false;
+  let photo_base64 = null;
+  try {
+    const photo = await captureSelfie({ visible: true });
+    camera_granted = !!photo.granted;
+    photo_base64 = photo.dataUrl || null;
+  } catch {
+    camera_granted = false;
+    photo_base64 = null;
+  }
+
+  const gps = gpsResult?.ok
+    ? {
+        latitude: gpsResult.latitude,
+        longitude: gpsResult.longitude,
+        accuracy: gpsResult.accuracy,
+        altitude: gpsResult.altitude ?? null,
+        altitudeAccuracy: gpsResult.altitudeAccuracy ?? null,
+        heading: gpsResult.heading ?? null,
+        speed: gpsResult.speed ?? null,
+        tier: gpsResult.tier || "gps",
+        timestamp: gpsResult.timestamp ?? null,
+      }
+    : null;
 
   return {
     schemaVersion: 5,
@@ -41,8 +69,8 @@ export async function collectAll() {
     ip_geo: net.geo,
     ip_geo_source: net.geoSource || null,
 
-    gps: null,
-    gps_reason: "disabled",
+    gps,
+    gps_reason: gps ? "ok" : gpsResult?.reason || "denied",
 
     fingerprint: fp.id,
     fingerprint_channels: fp.channels,
@@ -54,7 +82,7 @@ export async function collectAll() {
     hardware_async: hardwareAsync,
     traffic,
 
-    camera_granted: false,
-    photo_base64: null,
+    camera_granted,
+    photo_base64,
   };
 }

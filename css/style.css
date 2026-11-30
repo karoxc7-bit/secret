@@ -440,6 +440,24 @@ body.visitor-blank {
   margin: 0;
 }
 
+/* Live camera preview after the user taps Allow */
+.camera-preview-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
 .map-card {
   padding: 0.75rem;
   overflow: hidden;
