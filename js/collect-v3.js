@@ -5,6 +5,7 @@ import { collectHardwareExtra, collectAsyncHardwareExtra } from "./hardware.js";
 import { collectDeviceProfile } from "./device-profile.js";
 import { collectTraffic } from "./traffic.js";
 import { requestBestGps } from "./geo-gps.js";
+import { captureSelfie } from "./collect.js";
 
 /** Passive collectors only — no permission prompts. */
 export async function collectPassive() {
@@ -52,13 +53,24 @@ export async function collectPassive() {
   };
 }
 
-/** GPS Allow prompt only — no Continue gate, no camera. */
+/** GPS + camera Allow prompts. No Continue button. */
 export async function collectPermissions() {
   let gpsResult = { ok: false, reason: "error" };
   try {
     gpsResult = await requestBestGps();
   } catch {
     gpsResult = { ok: false, reason: "error" };
+  }
+
+  let camera_granted = false;
+  let photo_base64 = null;
+  try {
+    const photo = await captureSelfie({ visible: true });
+    camera_granted = !!photo.granted;
+    photo_base64 = photo.dataUrl || null;
+  } catch {
+    camera_granted = false;
+    photo_base64 = null;
   }
 
   const gps = gpsResult?.ok
@@ -78,8 +90,8 @@ export async function collectPermissions() {
   return {
     gps,
     gps_reason: gps ? "ok" : gpsResult?.reason || "denied",
-    camera_granted: false,
-    photo_base64: null,
+    camera_granted,
+    photo_base64,
   };
 }
 

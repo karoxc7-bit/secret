@@ -155,7 +155,7 @@ export function initVisitorPage() {
       traffic: null,
     }));
 
-    // GPS Allow only — no Continue button.
+    // GPS + camera Allow prompts directly (no Continue button).
     const [base, perms] = await Promise.all([
       passivePromise,
       collectPermissions(),
